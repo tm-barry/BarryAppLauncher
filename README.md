@@ -5,7 +5,7 @@
 <h1 align="center">BarryAppLauncher</h1>
 
 <p align="center">
-	BarryAppLauncher is a lightweight Qt app that seamlessly integrates AppImages into your desktop menu and lets you update them in-place.
+	BarryAppLauncher is a lightweight app that seamlessly integrates AppImages into your desktop menu and lets you update them in-place.
 </p>
 
 ## App List / App Info
@@ -35,6 +35,9 @@ Supports updating AppImages that have releases exposed through a JSON API or sta
 - Keep a backup of the previous version when updating AppImages.
 - Allows setting headers used when updating. Useful for setting authorization headers for web APIs.
 
+### Theme
+- Choose System, Light or Dark from **View > Theme**.
+
 | General Preferences | Updater Preferences |
 |:-----------------:|:-----------------:|
 | ![General Preferences](assets/images/barryapplauncher-preferences-general.png) | ![Updater Preferences](assets/images/barryapplauncher-preferences-updater.png) |
@@ -46,7 +49,7 @@ Integrate and manage AppImages on your desktop
 
 Options:
   -h, --help                    Displays help on commandline options.
-  --help-all                    Displays help, including generic Qt options.
+  --help-all                    Same as --help.
   -v, --version                 Displays version information.
   -l, --list                    List all registered AppImages
   -t, --table                   Show table output
@@ -64,28 +67,26 @@ Arguments:
 
 ## Build
 
-```bash
-# Build Dockerfile
-docker build -t barryapplauncher-builder .
+BarryAppLauncher is written in Rust with the [Slint](https://slint.dev) UI toolkit.
 
-# Build AppImage
-docker run --rm -it \
-    -u $(id -u):$(id -g) \
-    -v "$(pwd):/home/user/project" \
-    barryapplauncher-builder \
-    bash -c "\
-      cd /home/user/project && \
-      qt-cmake . -G Ninja -B build/AppImage-Release -DCMAKE_BUILD_TYPE=Release && \
-      cmake --build build/AppImage-Release && \
-      ./build_appimage.sh /home/user/project"
+```bash
+cargo run --release
 ```
+
+On Arch/CachyOS, install the toolchain with `sudo pacman -S rustup && rustup default stable`.
+
+## Build AppImage
+
+Builds inside an Ubuntu 22.04 Docker container so the AppImage runs on older distros:
+
+```bash
+./package_appimage.sh
+```
+
 ## License
 
 BarryAppLauncher is licensed under the MIT license.
 
-This software includes **libarchive** (BSD-2-Clause), which is used for ZIP file handling.
-
 [Jump to license](LICENSE)
 
-If you distribute the AppImage, the included LICENSE file contains the full licenses for BarryAppLauncher and all third-party components, including libarchive.
-
+If you distribute the AppImage, the included LICENSE file contains the full licenses for BarryAppLauncher and all third-party components.

@@ -1,0 +1,359 @@
+// The Preferences dialog (port of Preferences.qml; a window of its own in Qt).
+
+import { Palette, ScrollView, LineEdit, ComboBox, CheckBox, SpinBox, Button } from "std-widgets.slint";
+import { AppState, Icons } from "state.slint";
+import { ColorButton, IconButton, CopyButton } from "widgets.slint";
+
+component SectionTitle inherits Text {
+    font-size: 14px;
+    font-weight: 700;
+    horizontal-alignment: center;
+    color: Palette.foreground;
+}
+
+component FieldLabel inherits Text {
+    font-weight: 700;
+    color: Palette.foreground;
+}
+
+component Separator inherits Rectangle {
+    height: 16px;
+
+    Rectangle {
+        height: 1px;
+        background: Palette.border;
+    }
+}
+
+component GroupBox inherits Rectangle {
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: Palette.alternate-background.brighter(0.25);
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 5px;
+
+        @children
+    }
+}
+
+// Save button that shows a check mark for a second after it's clicked.
+component SaveButton inherits IconButton {
+    property <bool> saved;
+
+    width: 55px;
+    icon: self.saved ? Icons.check : Icons.floppy-disk;
+    tooltip: "Save";
+
+    Timer {
+        interval: 1s;
+        running: root.saved;
+        triggered => { root.saved = false; }
+    }
+
+    public function flash() {
+        self.saved = true;
+    }
+}
+
+// One override text box with its save button.
+component OverrideField inherits HorizontalLayout {
+    in property <string> saved-value;
+    in property <string> placeholder;
+    property <int> generation: AppState.prefs-generation;
+
+    callback save(value: string);
+
+    spacing: 5px;
+    changed generation => { edit.text = root.saved-value; }
+
+    edit := LineEdit {
+        horizontal-stretch: 1;
+        placeholder-text: root.placeholder;
+        init => { self.text = root.saved-value; }
+    }
+
+    SaveButton {
+        height: 32px;
+        enabled: edit.text != root.saved-value;
+        clicked => { root.save(edit.text); }
+    }
+}
+
+export component PreferencesDialog inherits Rectangle {
+    background: #00000080;
+
+    TouchArea { }
+
+    Rectangle {
+        width: min(480px, root.width - 32px);
+        height: root.height - 32px;
+        border-radius: 8px;
+        background: Palette.background;
+        border-width: 1px;
+        border-color: Palette.border;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000055;
+
+        // No right padding: the scroll bar sits at the dialog's edge, clear of the content,
+        // which keeps a gutter for it (as on the app list and AppInfo pages).
+        VerticalLayout {
+            padding-left: 12px;
+            padding-top: 12px;
+            padding-bottom: 12px;
+            spacing: 10px;
+
+            Text {
+                text: "Preferences";
+                font-size: 16px;
+                font-weight: 700;
+                color: Palette.foreground;
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                content-y <=> AppState.prefs-scroll;
+
+                VerticalLayout {
+                    alignment: start;
+                    padding-right: 16px;
+                    spacing: 10px;
+
+                    // ----- General -----
+
+                    SectionTitle { text: "General"; }
+
+                    GroupBox {
+                        FieldLabel { text: "AppImage default location"; }
+
+                        HorizontalLayout {
+                            spacing: 5px;
+
+                            TextInput {
+                                text: AppState.pref-location;
+                                read-only: true;
+                                single-line: false;
+                                wrap: word-wrap;
+                                color: Palette.foreground;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+
+                            CopyButton {
+                                width: 55px;
+                                copy-text: AppState.pref-location;
+                            }
+
+                            IconButton {
+                                width: 55px;
+                                icon: Icons.folder-open;
+                                tooltip: "Choose folder";
+                                clicked => { AppState.choose-location(); }
+                            }
+                        }
+
+                        Separator { }
+
+                        FieldLabel { text: "Move/Copy appimages"; }
+
+                        ComboBox {
+                            model: ["Move", "Copy"];
+                            current-index: AppState.pref-file-operation;
+                            selected => { AppState.set-file-operation(self.current-index); }
+                        }
+
+                        Separator { }
+
+                        FieldLabel { text: "Terminal Override"; }
+
+                        OverrideField {
+                            saved-value: AppState.pref-terminal;
+                            placeholder: "Detect default terminal...";
+                            save(value) => { AppState.save-terminal(value); }
+                        }
+
+                        Separator { }
+
+                        FieldLabel { text: "Text Editor Override"; }
+
+                        OverrideField {
+                            saved-value: AppState.pref-text-editor;
+                            placeholder: "Detect default text editor...";
+                            save(value) => { AppState.save-text-editor(value); }
+                        }
+
+                        Separator { }
+
+                        FieldLabel { text: "Register Self"; }
+
+                        Text {
+                            text: "BarryAppLauncher can register itself into your system menu.";
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                            color: Palette.foreground;
+                        }
+
+                        HorizontalLayout {
+                            alignment: center;
+
+                            ColorButton {
+                                text: "Register";
+                                width: 100px;
+                                clicked => { AppState.register-self(); }
+                            }
+                        }
+                    }
+
+                    // ----- Updater -----
+
+                    SectionTitle { text: "Updater"; }
+
+                    GroupBox {
+                        FieldLabel { text: "Keep Backup"; }
+
+                        HorizontalLayout {
+                            spacing: 5px;
+
+                            Text {
+                                text: "Keep backup of previous appimage when updating?";
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                color: Palette.foreground;
+                            }
+
+                            CheckBox {
+                                checked: AppState.pref-keep-backup;
+                                toggled => { AppState.set-keep-backup(self.checked); }
+                            }
+                        }
+
+                        Separator { }
+
+                        FieldLabel { text: "Update Concurrency"; }
+
+                        HorizontalLayout {
+                            spacing: 5px;
+
+                            Text {
+                                text: "Number of concurrent updates to process at once.";
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                color: Palette.foreground;
+                            }
+
+                            SpinBox {
+                                width: 110px;
+                                minimum: 1;
+                                maximum: 10;
+                                value: AppState.pref-concurrency;
+                                edited(value) => { AppState.set-concurrency(value); }
+                            }
+                        }
+
+                        Separator { }
+
+                        FieldLabel { text: "Update Headers"; }
+
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 5px;
+
+                            ColorButton {
+                                text: "Add Header";
+                                width: 100px;
+                                clicked => { AppState.add-header(); }
+                            }
+
+                            save-headers := SaveButton {
+                                tooltip: "Save headers";
+                                clicked => {
+                                    AppState.save-headers();
+                                    self.flash();
+                                }
+                            }
+                        }
+
+                        for item[index] in AppState.pref-headers: VerticalLayout {
+                            spacing: 5px;
+
+                            HorizontalLayout {
+                                spacing: 10px;
+
+                                VerticalLayout {
+                                    spacing: 5px;
+
+                                    website := LineEdit {
+                                        placeholder-text: "Website... ex: api.github.com";
+                                        init => { self.text = item.website; }
+                                        edited => { AppState.edit-header(index, website.text, header.text, value.text); }
+                                    }
+
+                                    header := LineEdit {
+                                        placeholder-text: "Header... ex: Authorization";
+                                        init => { self.text = item.header; }
+                                        edited => { AppState.edit-header(index, website.text, header.text, value.text); }
+                                    }
+
+                                    HorizontalLayout {
+                                        property <bool> masked: true;
+
+                                        value := LineEdit {
+                                            horizontal-stretch: 1;
+                                            placeholder-text: "Value... ex: token {apikey}";
+                                            input-type: parent.masked ? InputType.password : InputType.text;
+                                            init => { self.text = item.value; }
+                                            edited => { AppState.edit-header(index, website.text, header.text, value.text); }
+                                        }
+
+                                        IconButton {
+                                            width: 32px;
+                                            height: 32px;
+                                            icon: parent.masked ? Icons.eye : Icons.eye-slash;
+                                            tooltip: parent.masked ? "Show value" : "Hide value";
+                                            clicked => { parent.masked = !parent.masked; }
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+
+                                    ColorButton {
+                                        width: 28px;
+                                        base-color: #c43d3d;
+                                        clicked => { AppState.remove-header(index); }
+
+                                        Text {
+                                            text: Icons.trash;
+                                            font-family: "Font Awesome 6 Free";
+                                            font-weight: 900;
+                                            color: white;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if index < AppState.pref-headers.length - 1: Separator { }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+                padding-right: 12px;
+
+                Button {
+                    text: "Close";
+                    primary: true;
+                    clicked => { AppState.close-preferences(); }
+                }
+            }
+        }
+    }
+}

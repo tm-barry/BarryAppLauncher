@@ -1,0 +1,674 @@
+// The AppInfo page (port of AppInfo.qml).
+
+import { Palette, ScrollView, LineEdit, ComboBox } from "std-widgets.slint";
+import { AppState, Icons } from "state.slint";
+import { ColorButton, IconButton, Icon, MenuEntry, ProgressBar, CopyButton } from "widgets.slint";
+
+global Colors {
+    out property <color> green: #4e7a6a;
+    out property <color> red: #c43d3d;
+}
+
+component SectionTitle inherits Text {
+    font-size: 14px;
+    font-weight: 700;
+    horizontal-alignment: center;
+    color: Palette.foreground;
+}
+
+component FieldLabel inherits Text {
+    font-weight: 700;
+    color: Palette.foreground;
+}
+
+// Rounded box around a section (the Qt `RoundedGroupBox`).
+component GroupBox inherits Rectangle {
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: Palette.alternate-background.brighter(0.25);
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 5px;
+
+        @children
+    }
+}
+
+// Selectable read-only text (the Qt `TransparentTextArea`).
+component ReadOnlyText inherits TextInput {
+    read-only: true;
+    single-line: false;
+    wrap: word-wrap;
+    color: Palette.foreground;
+    selection-background-color: Palette.selection-background;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+}
+
+// Text box for one update setting. Takes its value from Rust whenever the fields are reloaded
+// (a new AppImage, a preset, a type change) and reports every edit back.
+component SettingField inherits LineEdit {
+    in property <string> key;
+    in property <string> value;
+    property <int> generation: AppState.app-generation;
+
+    enabled: !AppState.loading-app && !AppState.updating;
+    init => { self.text = root.value; }
+    changed generation => { self.text = root.value; }
+    edited(text) => { AppState.set-update-field(root.key, text); }
+}
+
+// A button with a drop-down arrow beside it, and its menu.
+component DropDownArrow inherits ColorButton {
+    text: "▾";
+    width: 30px;
+}
+
+export component AppInfoPage inherits Rectangle {
+    callback request-unregister();
+
+    property <bool> busy: AppState.loading-app || AppState.updating;
+    property <bool> launching: false;
+    // 10px on the left, a 16px gutter on the right for the scroll bar (as on the app list).
+    property <length> column-width: min(650px, self.width - 26px);
+    property <string> type: AppState.app.update-type;
+    property <bool> is-json: self.type == "json";
+    property <bool> is-static: self.type == "static";
+
+    function type-index(type: string) -> int {
+        return type == "static" ? 1 : type == "json" ? 2 : 0;
+    }
+
+    Timer {
+        interval: 2s;
+        running: root.launching;
+        triggered => { root.launching = false; }
+    }
+
+    ScrollView {
+        content-width: self.visible-width;
+        content-y <=> AppState.info-scroll;
+
+        HorizontalLayout {
+            padding-left: 10px;
+            padding-right: 16px;
+            alignment: center;
+
+            VerticalLayout {
+                width: root.column-width;
+                alignment: start;
+                padding-top: 8px;
+                padding-bottom: 10px;
+                spacing: 5px;
+
+                // ----- Header: icon, name, version, description -----
+
+                if AppState.app.executable && AppState.app.has-icon: HorizontalLayout {
+                    alignment: center;
+
+                    Image {
+                        width: 96px;
+                        height: 96px;
+                        source: AppState.app.icon;
+                        image-fit: contain;
+                    }
+                }
+
+                if !AppState.app.executable || !AppState.app.has-icon: Icon {
+                    icon: AppState.app.executable ? Icons.cube : Icons.lock;
+                    size: 96px;
+                    height: 110px;
+                }
+
+                Text {
+                    text: AppState.app.name;
+                    font-size: 18px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    color: Palette.foreground;
+                }
+
+                if AppState.app.executable && !AppState.updating: Text {
+                    text: AppState.app.version;
+                    opacity: 0.6;
+                    horizontal-alignment: center;
+                    color: Palette.foreground;
+                }
+
+                if AppState.updating: ProgressBar {
+                    height: 24px;
+                    progress: AppState.app-progress;
+                    indeterminate: AppState.app-progress-indeterminate;
+                    text: AppState.app-progress-text;
+                }
+
+                if AppState.app.executable && AppState.app.comment != "": Text {
+                    text: AppState.app.comment;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    color: Palette.foreground;
+                }
+
+                Rectangle { height: 5px; }
+
+                // ----- Actions -----
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+
+                    if AppState.app.executable: HorizontalLayout {
+                        ColorButton {
+                            text: root.launching ? "Launching" : "Launch";
+                            base-color: Colors.green;
+                            width: 100px;
+                            enabled: !root.launching && !root.busy;
+                            clicked => {
+                                AppState.launch(false);
+                                root.launching = true;
+                            }
+                        }
+
+                        DropDownArrow {
+                            base-color: Colors.green;
+                            enabled: !root.launching && !root.busy;
+                            clicked => { launch-menu.show(); }
+
+                            launch-menu := PopupWindow {
+                                // Opens to the left, under the button group.
+                                x: parent.width - self.width;
+                                y: parent.height;
+                                width: 170px;
+
+                                Rectangle {
+                                    background: Palette.background;
+                                    border-radius: 4px;
+                                    border-width: 1px;
+                                    border-color: Palette.border;
+                                    drop-shadow-blur: 8px;
+                                    drop-shadow-color: #00000044;
+
+                                    VerticalLayout {
+                                        padding: 4px;
+
+                                        MenuEntry {
+                                            text: "Launch in Terminal";
+                                            clicked => {
+                                                AppState.launch(true);
+                                                root.launching = true;
+                                                launch-menu.close();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if AppState.app.update-type != "": HorizontalLayout {
+                        if !AppState.app.has-new-release: ColorButton {
+                            text: "Check for Update";
+                            width: 130px;
+                            enabled: !root.busy;
+                            clicked => { AppState.check-for-update(); }
+                        }
+
+                        if AppState.app.has-new-release: ColorButton {
+                            text: "Update";
+                            width: 100px;
+                            enabled: !root.busy;
+                            clicked => { AppState.update-latest(); }
+                        }
+
+                        if AppState.app.releases.length > 0: DropDownArrow {
+                            enabled: !root.busy;
+                            clicked => { release-menu.show(); }
+
+                            release-menu := PopupWindow {
+                                x: parent.width - self.width;
+                                y: parent.height;
+                                width: 180px;
+                                height: min(AppState.app.releases.length * 28px + 8px, 218px);
+
+                                Rectangle {
+                                    background: Palette.background;
+                                    border-radius: 4px;
+                                    border-width: 1px;
+                                    border-color: Palette.border;
+                                    drop-shadow-blur: 8px;
+                                    drop-shadow-color: #00000044;
+
+                                    Flickable {
+                                        content-height: releases-column.preferred-height;
+
+                                        releases-column := VerticalLayout {
+                                            padding: 4px;
+
+                                            for release[index] in AppState.app.releases: MenuEntry {
+                                                text: release.is-new ? release.version + " *" : release.version;
+                                                bold: true;
+                                                clicked => {
+                                                    AppState.update-to(index);
+                                                    release-menu.close();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if AppState.app.executable && AppState.app.integration == 0: ColorButton {
+                        text: "Register";
+                        width: 100px;
+                        enabled: !root.busy;
+                        clicked => { AppState.register(); }
+                    }
+
+                    if AppState.app.executable && AppState.app.integration == 1: ColorButton {
+                        text: "Unregister";
+                        base-color: Colors.red;
+                        width: 100px;
+                        enabled: !root.busy;
+                        clicked => { root.request-unregister(); }
+                    }
+
+                    if !AppState.app.executable: ColorButton {
+                        text: "Unlock";
+                        width: 100px;
+                        clicked => { AppState.unlock(); }
+                    }
+                }
+
+                if AppState.app.integration == 2: Text {
+                    text: "This AppImage appears to have been integrated by another application.";
+                    color: Colors.red;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+
+                if !AppState.app.executable: Text {
+                    text: "Verify the source of this appimage before unlocking it.";
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    color: Palette.foreground;
+                }
+
+                Rectangle { height: 5px; }
+
+                // ----- General -----
+
+                SectionTitle { text: "General"; }
+
+                GroupBox {
+                    FieldLabel { text: "Package type"; }
+
+                    ReadOnlyText { text: "AppImage Type " + AppState.app.kind; }
+
+                    Rectangle { height: 5px; }
+
+                    FieldLabel { text: "Path"; }
+
+                    HorizontalLayout {
+                        spacing: 5px;
+
+                        ReadOnlyText { text: AppState.app.path; }
+
+                        CopyButton {
+                            width: 55px;
+                            copy-text: AppState.app.path;
+                        }
+
+                        IconButton {
+                            width: 55px;
+                            icon: Icons.folder-open;
+                            tooltip: "Open folder";
+                            clicked => { AppState.open-folder(AppState.app.path); }
+                        }
+                    }
+
+                    if !AppState.app.executable: VerticalLayout {
+                        spacing: 5px;
+
+                        Rectangle { height: 5px; }
+
+                        FieldLabel { text: "Checksum (sha256)"; }
+
+                        HorizontalLayout {
+                            spacing: 5px;
+
+                            ReadOnlyText {
+                                text: AppState.app.checksum;
+                                wrap: char-wrap; // one long hex word
+                            }
+
+                            CopyButton {
+                                width: 55px;
+                                copy-text: AppState.app.checksum;
+                            }
+                        }
+                    }
+                }
+
+                // ----- Desktop Integration -----
+
+                if AppState.app.executable: VerticalLayout {
+                    spacing: 5px;
+
+                    Rectangle { height: 5px; }
+
+                    SectionTitle { text: "Desktop Integration"; }
+
+                    GroupBox {
+                        FieldLabel { text: "Desktop Path"; }
+
+                        HorizontalLayout {
+                            spacing: 5px;
+
+                            ReadOnlyText {
+                                text: AppState.app.desktop-path != "" ? AppState.app.desktop-path : "AppImage has not been integrated...";
+                                opacity: AppState.app.desktop-path != "" ? 1 : 0.5;
+                            }
+
+                            CopyButton {
+                                width: 35px;
+                                copy-text: AppState.app.desktop-path;
+                                enabled: AppState.app.desktop-path != "";
+                            }
+
+                            IconButton {
+                                width: 35px;
+                                icon: Icons.folder-open;
+                                tooltip: "Open folder";
+                                enabled: AppState.app.desktop-path != "";
+                                clicked => { AppState.open-folder(AppState.app.desktop-path); }
+                            }
+
+                            IconButton {
+                                width: 35px;
+                                icon: Icons.pen-to-square;
+                                tooltip: "Edit in text editor";
+                                enabled: AppState.app.desktop-path != "";
+                                clicked => { AppState.edit-desktop-file(); }
+                            }
+                        }
+
+                        Rectangle { height: 5px; }
+
+                        FieldLabel { text: "Categories"; }
+
+                        ReadOnlyText { text: AppState.app.categories; }
+                    }
+                }
+
+                // ----- Update -----
+
+                if AppState.app.desktop-path != "": VerticalLayout {
+                    spacing: 5px;
+
+                    Rectangle { height: 5px; }
+
+                    SectionTitle { text: "Update"; }
+
+                    GroupBox {
+                        FieldLabel { text: "Refresh Metadata"; }
+
+                        Text {
+                            text: "Refreshes the desktop entry with the internal values from the appimage. This is useful for appimages that update themselves.";
+                            wrap: word-wrap;
+                            horizontal-alignment: center;
+                            color: Palette.foreground;
+                        }
+
+                        HorizontalLayout {
+                            alignment: center;
+
+                            ColorButton {
+                                text: "Refresh";
+                                width: 100px;
+                                enabled: !root.busy;
+                                clicked => { AppState.refresh-desktop-file(); }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 16px;
+
+                            Rectangle {
+                                height: 1px;
+                                background: Palette.border;
+                            }
+                        }
+
+                        FieldLabel { text: "Update Type"; }
+
+                        HorizontalLayout {
+                            spacing: 5px;
+
+                            type-combo := ComboBox {
+                                horizontal-stretch: 1;
+                                enabled: !root.busy;
+                                model: ["None", "Static", "Json"];
+                                property <int> generation: AppState.app-generation;
+                                property <string> type: AppState.app.update-type;
+                                init => { self.current-index = root.type-index(AppState.app.update-type); }
+                                changed generation => { self.current-index = root.type-index(AppState.app.update-type); }
+                                changed type => { self.current-index = root.type-index(AppState.app.update-type); }
+                                selected(value) => {
+                                    AppState.set-update-type(value == "Static" ? "static" : value == "Json" ? "json" : "");
+                                }
+                            }
+
+                            IconButton {
+                                width: 55px;
+                                height: 32px;
+                                icon: Icons.rectangle-list;
+                                tooltip: "Apply an update configuration preset";
+                                enabled: !root.busy;
+                                clicked => { presets-menu.show(); }
+
+                                presets-menu := PopupWindow {
+                                    x: parent.width - 200px;
+                                    y: parent.height;
+                                    width: 200px;
+
+                                    Rectangle {
+                                        background: Palette.background;
+                                        border-radius: 4px;
+                                        border-width: 1px;
+                                        border-color: Palette.border;
+                                        drop-shadow-blur: 8px;
+                                        drop-shadow-color: #00000044;
+
+                                        VerticalLayout {
+                                            padding: 4px;
+
+                                            HorizontalLayout {
+                                                padding-left: 10px;
+                                                height: 28px;
+
+                                                Text {
+                                                    text: "System Presets";
+                                                    font-weight: 700;
+                                                    vertical-alignment: center;
+                                                    color: Palette.foreground;
+                                                    opacity: 0.6;
+                                                }
+                                            }
+
+                                            Rectangle {
+                                                height: 1px;
+                                                background: Palette.border;
+                                            }
+
+                                            for preset[index] in AppState.presets: MenuEntry {
+                                                text: preset;
+                                                clicked => {
+                                                    AppState.open-preset(index);
+                                                    presets-menu.close();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            wrap: word-wrap;
+                            opacity: 0.75;
+                            color: Palette.foreground;
+                            text: root.is-static
+                                ? "Static updates use the configured URL and HTTP response headers to identify the available version."
+                                : root.is-json
+                                ? "JSON updates read release information from the configured endpoint using the fields and patterns below."
+                                : "Automatic update checking is disabled for this AppImage.";
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+
+                            Text {
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                                text: AppState.app.dirty ? "Unsaved changes. Save to keep these settings." : "Update settings are saved.";
+                                color: AppState.app.dirty ? Palette.accent-background : Palette.foreground;
+                            }
+
+                            ColorButton {
+                                text: "Save Update Settings";
+                                width: 160px;
+                                base-color: Colors.green;
+                                enabled: AppState.app.desktop-path != "" && AppState.app.dirty && !root.busy;
+                                clicked => { AppState.save-update-settings(); }
+                            }
+                        }
+
+                        if root.is-static || root.is-json: VerticalLayout {
+                            spacing: 5px;
+
+                            Rectangle { height: 5px; }
+
+                            FieldLabel { text: "Url"; }
+
+                            SettingField {
+                                key: "url";
+                                value: AppState.app.url;
+                                placeholder-text: "ex: https://api.github.com/repos/dev/proj/releases/latest";
+                            }
+                        }
+
+                        if root.is-json: VerticalLayout {
+                            spacing: 5px;
+
+                            Rectangle { height: 5px; }
+
+                            FieldLabel { text: "Download Field"; }
+
+                            SettingField {
+                                key: "download-field";
+                                value: AppState.app.download-field;
+                                placeholder-text: "ex: assets[*].browser_download_url";
+                            }
+
+                            Rectangle { height: 5px; }
+
+                            FieldLabel { text: "Download Pattern"; }
+
+                            SettingField {
+                                key: "download-pattern";
+                                value: AppState.app.download-pattern;
+                                placeholder-text: "ex: appName-.*-x86_64\\.AppImage";
+                            }
+                        }
+
+                        if root.is-static || root.is-json: VerticalLayout {
+                            spacing: 5px;
+
+                            Rectangle { height: 5px; }
+
+                            FieldLabel { text: root.is-static ? "Version Header" : "Version Field"; }
+
+                            SettingField {
+                                key: "version-field";
+                                value: AppState.app.version-field;
+                                placeholder-text: root.is-static ? "ex: url" : "ex: tag_name";
+                            }
+
+                            Rectangle { height: 5px; }
+
+                            FieldLabel { text: "Version Pattern"; }
+
+                            SettingField {
+                                key: "version-pattern";
+                                value: AppState.app.version-pattern;
+                                placeholder-text: root.is-static ? "ex: appName-(.*)-x86_64\\.AppImage" : "ex: appName-(.*)";
+                            }
+
+                            Rectangle { height: 5px; }
+
+                            FieldLabel { text: root.is-static ? "Date Header" : "Date Field"; }
+
+                            SettingField {
+                                key: "date-field";
+                                value: AppState.app.date-field;
+                                placeholder-text: root.is-static ? "ex: last-modified" : "ex: published_at";
+                            }
+                        }
+
+                        if root.is-json: VerticalLayout {
+                            spacing: 5px;
+
+                            Rectangle { height: 5px; }
+
+                            FieldLabel { text: "Filters"; }
+
+                            for filter[index] in AppState.filters: HorizontalLayout {
+                                spacing: 5px;
+
+                                field-edit := LineEdit {
+                                    horizontal-stretch: 1;
+                                    placeholder-text: "Field...";
+                                    enabled: !root.busy;
+                                    init => { self.text = filter.field; }
+                                    edited(text) => { AppState.set-filter(index, text, pattern-edit.text); }
+                                }
+
+                                pattern-edit := LineEdit {
+                                    horizontal-stretch: 1;
+                                    placeholder-text: "Pattern...";
+                                    enabled: !root.busy;
+                                    init => { self.text = filter.pattern; }
+                                    edited(text) => { AppState.set-filter(index, field-edit.text, text); }
+                                }
+
+                                ColorButton {
+                                    text: "Remove";
+                                    width: 65px;
+                                    base-color: Colors.red;
+                                    enabled: !root.busy;
+                                    clicked => { AppState.remove-filter(index); }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+
+                                ColorButton {
+                                    text: "Add Filter";
+                                    base-color: Colors.green;
+                                    enabled: !root.busy;
+                                    clicked => { AppState.add-filter(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

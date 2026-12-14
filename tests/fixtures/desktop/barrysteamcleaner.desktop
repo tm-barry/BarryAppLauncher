@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=BarrySteamCleaner
+Comment=Lightweight app for cleaning Steam shader caches and compatibility data
+Exec=/home/user/Applications/barrysteamcleaner.appimage
+TryExec=/home/user/Applications/barrysteamcleaner.appimage
+Icon=/home/user/Applications/.icons/barrysteamcleaner.png
+Categories=Utility;
+X-AppImage-Version=1.0.0-beta.1
+X-AppImage-BAL=true
+X-AppImage-BAL-UpdateType=json
+X-AppImage-BAL-UpdateUrl=https://api.github.com/repos/tm-barry/BarrySteamCleaner/releases/latest
+X-AppImage-BAL-UpdateDownloadField=assets[*].browser_download_url
+X-AppImage-BAL-UpdateDownloadPattern=.*\\.AppImage
+X-AppImage-BAL-UpdateDateField=published_at
+X-AppImage-BAL-UpdateVersionField=tag_name
+X-AppImage-BAL-UpdateCurrentVersion=v1.0.0-beta.1
+X-AppImage-BAL=true
+X-AppImage-BAL-UpdateCurrentDate=2026-12-14T16:32:30Z

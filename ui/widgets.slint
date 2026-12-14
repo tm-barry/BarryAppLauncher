@@ -1,0 +1,326 @@
+import { Palette, Button } from "std-widgets.slint";
+import { Icons } from "state.slint";
+import "../assets/fonts/fa-6-solid-900.otf";
+
+export component Icon inherits Text {
+    in property <string> icon;
+    in property <length> size: 14px;
+
+    text: icon;
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    font-size: size;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    color: Palette.foreground;
+}
+
+// Icon-font button (the Qt `IconButton`).
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <length> icon-size: 14px;
+    in property <string> tooltip;
+    in property <bool> enabled: true;
+    in property <color> icon-color: Palette.control-foreground;
+
+    callback clicked();
+
+    width: 32px;
+    height: 28px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: !enabled ? Palette.control-background.transparentize(0.5)
+        : touch.pressed ? Palette.control-background.darker(0.15)
+        : touch.has-hover ? Palette.control-background.brighter(0.15)
+        : Palette.control-background;
+
+    animate background { duration: 100ms; }
+
+    Icon {
+        icon: root.icon;
+        size: root.icon-size;
+        color: root.enabled ? root.icon-color : root.icon-color.transparentize(0.6);
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    if root.tooltip != "" && root.enabled: Tooltip {
+        text: @markdown("\{root.tooltip}");
+    }
+}
+
+// Solid coloured button (the Qt `ColorButton`; steel blue by default).
+export component ColorButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <color> base-color: #4682b4;
+    in property <string> tooltip;
+
+    callback clicked();
+
+    min-width: label.preferred-width + 24px;
+    height: 28px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: root.base-color.darker(0.6);
+    background: !enabled ? root.base-color.darker(0.4)
+        : touch.pressed ? root.base-color.darker(0.3)
+        : touch.has-hover ? root.base-color.brighter(0.2)
+        : root.base-color;
+    opacity: enabled ? 1.0 : 0.6;
+
+    animate background { duration: 120ms; }
+
+    label := Text {
+        text: root.text;
+        color: root.enabled ? white : #aaaaaa;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    if root.tooltip != "" && root.enabled: Tooltip {
+        text: @markdown("\{root.tooltip}");
+    }
+}
+
+// Dims the window and blocks clicks behind it; content is centred in a card.
+export component ModalOverlay inherits Rectangle {
+    in property <length> card-width: 420px;
+
+    background: #00000080;
+
+    TouchArea {
+        // Swallow clicks so nothing underneath reacts.
+    }
+
+    Rectangle {
+        width: min(root.card-width, root.width - 32px);
+        height: self.preferred-height;
+        border-radius: 8px;
+        background: Palette.background;
+        border-width: 1px;
+        border-color: Palette.border;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #00000055;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+
+            @children
+        }
+    }
+}
+
+// The Qt `MessageDialog`: a title, the message and OK.
+export component MessageDialog inherits ModalOverlay {
+    in property <string> title;
+    in property <string> text;
+
+    callback closed();
+
+    Text {
+        text: root.title;
+        font-size: 16px;
+        font-weight: 700;
+        color: Palette.foreground;
+    }
+
+    Text {
+        text: root.text;
+        wrap: word-wrap;
+        color: Palette.foreground;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+
+        Button {
+            text: "OK";
+            primary: true;
+            clicked => { root.closed(); }
+        }
+    }
+}
+
+// One clickable row in a popup menu, with an optional check mark.
+export component MenuEntry inherits Rectangle {
+    in property <string> text;
+    in property <bool> bold: false;
+    in property <bool> checkable: false;
+    in property <bool> checked: false;
+
+    callback clicked();
+
+    height: 28px;
+    border-radius: 4px;
+    background: touch.has-hover ? Palette.accent-background.transparentize(0.6) : transparent;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+
+        if root.checkable: Icon {
+            width: 16px;
+            icon: root.checked ? Icons.check : "";
+            size: 12px;
+        }
+
+        Text {
+            text: root.text;
+            font-weight: root.bold ? 700 : 400;
+            color: Palette.foreground;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+// Progress bar with optional centred text; `indeterminate` shows a sliding block.
+// Qt's Fusion style, which the Qt version used. Fusion takes the highlight from the desktop's
+// colour scheme; this is Breeze's.
+global Fusion {
+    out property <color> highlight: #3daee9;
+    out property <color> outline: Palette.background.darker(0.4);
+}
+
+// Fusion's ProgressBar: a highlight fill with a slight gradient; when indeterminate, the whole
+// bar with diagonal stripes sliding across it.
+export component ProgressBar inherits Rectangle {
+    in property <float> progress;
+    in property <bool> indeterminate;
+    in property <string> text;
+    in property <length> font-size: 12px;
+
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: Fusion.outline;
+    background: Palette.control-background;
+    clip: true;
+
+    // Top shadow
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: 1px;
+        background: #00000012;
+    }
+
+    Rectangle {
+        x: 0;
+        width: (root.indeterminate ? 1.0 : clamp(root.progress, 0, 1)) * root.width;
+        height: root.height;
+        border-radius: 2px;
+        border-width: 1px;
+        border-color: Fusion.highlight.darker(0.4);
+        background: @linear-gradient(180deg, Fusion.highlight.brighter(0.2) 0%, Fusion.highlight 100%);
+    }
+
+    if root.indeterminate: Rectangle {
+        // One period of Fusion's progressmask.png is 31 px, sliding by one period in 750 ms.
+        property <length> period: 31px;
+        property <length> offset: -self.period + self.period * mod(animation-tick(), 750ms) / 750ms;
+
+        x: 1px;
+        y: 1px;
+        width: root.width - 2px;
+        height: root.height - 2px;
+        clip: true;
+
+        for i in ceil(self.width / self.period) + 2: Path {
+            x: parent.offset + i * parent.period;
+            y: 0;
+            width: parent.period;
+            height: parent.height;
+            viewbox-width: 31;
+            viewbox-height: 24;
+            fill: Fusion.highlight.brighter(0.2).with-alpha(160 / 255);
+            commands: "M 0 24 L 12 0 L 26 0 L 14 24 Z";
+        }
+    }
+
+    if root.text != "": Text {
+        text: root.text;
+        font-size: root.font-size;
+        color: Palette.foreground;
+    }
+}
+
+// Fusion's BusyIndicator: a ring in the text colour with a fading tail, turning once a second.
+export component BusyIndicator inherits Rectangle {
+    property <int> segments: 36;
+    // Content size and pen width as Fusion computes them (28 px and 4 px by default).
+    property <float> size: (min(self.width, self.height) - 12px) / 1px;
+    property <float> pen: 2 * max(1, round(self.size / 14));
+    property <float> radius: (self.size - self.pen) / 2;
+    property <angle> turn: 360deg * mod(animation-tick(), 1000ms) / 1000ms;
+
+    width: 40px;
+    height: 40px;
+
+    for i in root.segments: Path {
+        property <angle> start: root.turn - (i + 1) * 360deg / root.segments;
+        property <angle> end: root.turn - i * 360deg / root.segments;
+
+        x: 6px;
+        y: 6px;
+        width: root.size * 1px;
+        height: root.size * 1px;
+        viewbox-width: root.size;
+        viewbox-height: root.size;
+        stroke: Palette.foreground.with-alpha(1 - i / root.segments);
+        stroke-width: root.pen * 1px;
+        commands: "M " + (root.size / 2 + root.radius * cos(self.start)) + " " + (root.size / 2 + root.radius * sin(self.start))
+            + " A " + root.radius + " " + root.radius + " 0 0 1 "
+            + (root.size / 2 + root.radius * cos(self.end)) + " " + (root.size / 2 + root.radius * sin(self.end));
+    }
+}
+
+// Copies `copy-text` to the clipboard, showing a check mark for a second.
+export component CopyButton inherits IconButton {
+    in property <string> copy-text;
+    property <bool> copied;
+
+    icon: self.copied ? Icons.check : Icons.copy;
+    tooltip: "Copy";
+    clicked => {
+        clip.text = root.copy-text;
+        clip.select-all();
+        clip.copy();
+        clip.clear-selection();
+        self.copied = true;
+    }
+
+    // Slint has no clipboard API of its own; a hidden text input does the copying.
+    clip := TextInput {
+        width: 0px;
+        height: 0px;
+        opacity: 0;
+        read-only: true;
+    }
+
+    Timer {
+        interval: 1s;
+        running: root.copied;
+        triggered => { root.copied = false; }
+    }
+}

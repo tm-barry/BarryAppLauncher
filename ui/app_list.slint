@@ -1,0 +1,295 @@
+// The app list page (port of AppList.qml).
+
+import { Palette, ListView, Button } from "std-widgets.slint";
+import { AppState, AppRow, Icons } from "state.slint";
+import { ColorButton, IconButton, MenuEntry, ProgressBar, BusyIndicator } from "widgets.slint";
+
+// Icon with a fallback for missing images, plus the "choose version" button and menu.
+component AppIcon inherits Rectangle {
+    in property <AppRow> item;
+    in property <length> size;
+
+    width: size;
+    height: size;
+
+    if root.item.has-icon: Image {
+        width: root.size;
+        height: root.size;
+        source: AppState.compact ? root.item.icon-compact : root.item.icon;
+        image-fit: contain;
+    }
+
+    // Keeps broken or missing icons from leaving an empty space.
+    if !root.item.has-icon: Rectangle {
+        border-radius: 6px;
+        background: Palette.foreground.transparentize(0.85);
+
+        Text {
+            text: "◈";
+            font-size: AppState.compact ? 21px : 30px;
+            color: Palette.foreground;
+            opacity: 0.55;
+        }
+    }
+
+    // Solid backing: the theme's control colour is translucent (in dark mode especially), so
+    // the app icon would show through the button.
+    if root.item.has-new-release: Rectangle {
+        width: AppState.compact ? 20px : 24px;
+        height: self.width;
+        x: root.width - self.width;
+        y: root.height - self.height + 5px;
+        border-radius: 4px;
+        background: Palette.background;
+    }
+
+    if root.item.has-new-release: update-button := IconButton {
+        icon: Icons.circle-up;
+        icon-size: AppState.compact ? 11px : 13px;
+        icon-color: root.item.has-selected ? #28a745 : Palette.control-foreground;
+        width: AppState.compact ? 20px : 24px;
+        height: self.width;
+        x: root.width - self.width;
+        y: root.height - self.height + 5px;
+        enabled: !AppState.updating;
+        tooltip: "Choose which version to install";
+        clicked => { menu.show(); }
+
+        menu := PopupWindow {
+            x: parent.width - 190px;
+            y: parent.height;
+            width: 190px;
+            height: min(root.item.releases.length * 28px + 8px, 210px);
+
+            Rectangle {
+                background: Palette.background;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Palette.border;
+                drop-shadow-blur: 8px;
+                drop-shadow-color: #00000044;
+
+                ListView {
+
+                    for release[index] in root.item.releases: MenuEntry {
+                        text: release.is-new ? release.version + " *" : release.version;
+                        bold: release.is-new;
+                        checkable: true;
+                        checked: release.selected;
+                        clicked => {
+                            AppState.select-release(root.item.path, index);
+                            menu.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component AppListItem inherits Rectangle {
+    in property <AppRow> item;
+
+    property <color> normal: Palette.alternate-background.brighter(0.25);
+
+    border-radius: 8px;
+    background: touch.pressed ? self.normal.darker(0.3)
+        : touch.has-hover ? self.normal.darker(0.1)
+        : self.normal;
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if !AppState.updating {
+                AppState.open-app(root.item.path);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: AppState.compact ? 5px : 10px;
+
+        AppIcon {
+            item: root.item;
+            size: AppState.compact ? 32px : 48px;
+            y: (parent.height - self.height) / 2;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: AppState.compact ? 0px : 5px;
+
+            HorizontalLayout {
+                spacing: 10px;
+
+                Text {
+                    text: root.item.name;
+                    font-size: AppState.compact ? 12px : 14px;
+                    font-weight: 700;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    color: Palette.foreground;
+                }
+
+                Text {
+                    text: root.item.version;
+                    font-size: AppState.compact ? 12px : 14px;
+                    font-weight: root.item.version-bold ? 700 : 400;
+                    opacity: 0.75;
+                    horizontal-alignment: right;
+                    color: Palette.foreground;
+                }
+            }
+
+            if root.item.comment != "" && (!AppState.updating || !root.item.has-new-release): Text {
+                text: root.item.comment;
+                font-size: AppState.compact ? 11px : 13px;
+                overflow: elide;
+                color: Palette.foreground;
+            }
+
+            if root.item.has-selected && AppState.updating: Rectangle {
+                height: AppState.compact ? 20px : 24px;
+
+                ProgressBar {
+                    progress: root.item.progress;
+                    indeterminate: root.item.progress-indeterminate;
+                    text: root.item.progress-text;
+                    font-size: AppState.compact ? 10px : 12px;
+                }
+            }
+        }
+    }
+}
+
+export component AppListPage inherits Rectangle {
+    property <bool> busy: AppState.loading-list || AppState.updating;
+
+    // No right padding: the list's scroll bar sits at the edge, clear of the rows, which (like
+    // the toolbar) keep a gutter for it instead.
+    VerticalLayout {
+        padding-left: 10px;
+        padding-top: 6px;
+        padding-bottom: 10px;
+        spacing: 8px;
+
+        // Toolbar
+        HorizontalLayout {
+            padding-right: 16px;
+            spacing: 8px;
+
+            ColorButton {
+                text: AppState.has-any-new-release ? "Check Again" : "Check for Updates";
+                width: 140px;
+                enabled: !root.busy;
+                tooltip: "Check all registered AppImages for updates";
+                clicked => { AppState.check-all-updates(); }
+            }
+
+            if AppState.has-any-new-release: ColorButton {
+                text: "Update All";
+                width: 100px;
+                enabled: !root.busy;
+                tooltip: "Install the selected updates";
+                clicked => { AppState.update-all(); }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            IconButton {
+                icon: Icons.window-maximize;
+                tooltip: AppState.compact ? "Default View" : "Compact View";
+                clicked => { AppState.toggle-compact(); }
+            }
+
+            IconButton {
+                icon: Icons.rotate;
+                tooltip: "Reload registered AppImages";
+                enabled: !root.busy;
+                clicked => { AppState.reload-list(); }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+
+            // Loading is shown separately from the empty state, so an empty list during a
+            // scan isn't mistaken for no AppImages at all.
+            if AppState.loading-list: VerticalLayout {
+                padding-right: 10px;
+                alignment: center;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    alignment: center;
+
+                    BusyIndicator { }
+                }
+
+                Text {
+                    text: "Loading registered AppImages…";
+                    horizontal-alignment: center;
+                    color: Palette.foreground;
+                }
+            }
+
+            if !AppState.loading-list && AppState.apps.length == 0: VerticalLayout {
+                padding-right: 10px;
+                alignment: center;
+                spacing: 20px;
+
+                Text {
+                    text: "No registered AppImages found. Change the default AppImage location in preferences or open an AppImage to register.";
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    color: Palette.foreground;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 10px;
+
+                    Button {
+                        text: "Preferences";
+                        width: 150px;
+                        clicked => { AppState.open-preferences(); }
+                    }
+
+                    Button {
+                        text: "Open AppImage";
+                        width: 150px;
+                        clicked => { AppState.open-file-dialog(); }
+                    }
+                }
+            }
+
+            if !AppState.loading-list && AppState.apps.length > 0: ListView {
+                for row in AppState.apps: VerticalLayout {
+                    padding-bottom: 5px;
+                    // Room for the scroll bar, so it doesn't touch the rows (also when it
+                    // widens on hover).
+                    padding-right: 16px;
+
+                    if row.section != "": Rectangle {
+                        height: 32px;
+
+                        Text {
+                            x: 0;
+                            text: row.section;
+                            font-weight: 700;
+                            color: Palette.foreground;
+                        }
+                    }
+
+                    AppListItem {
+                        item: row;
+                    }
+                }
+            }
+        }
+    }
+}

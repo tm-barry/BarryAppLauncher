@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=BarryAppLauncher
-Comment=Lightweight Qt app for integrating AppImages into your desktop menu
+Comment=Lightweight app for integrating AppImages into your desktop menu
 Exec=barryapplauncher
 TryExec=barryapplauncher
 Icon=barryapplauncher

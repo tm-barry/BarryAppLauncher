@@ -1,0 +1,61 @@
+[package]
+name = "barryapplauncher"
+version = "1.0.0-beta.1"
+edition = "2024"
+description = "Lightweight app for integrating AppImages into your desktop menu"
+license = "MIT"
+repository = "https://github.com/tm-barry/BarryAppLauncher"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+# PCRE-like user patterns (lookaround, backreferences), as Qt's QRegularExpression allowed.
+fancy-regex = "0.14"
+libc = "0.2"
+# Fixed internal patterns only; user-entered patterns go through fancy-regex.
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+# TLS through rustls + ring: compiled in statically, no system OpenSSL/aws-lc needed.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+# Zip-packaged releases (pure Rust; replaces libarchive). Reading deflate archives only.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# File > Open: the XDG desktop portal (KDE/GNOME/etc.), falling back to zenity. No GTK.
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+# Icon decoding and scaling. Slint already depends on `image`; this shares that copy.
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# Software renderer only, as in BarrySteamCleaner: much lower memory than OpenGL and no
+# dependency on the system's GL drivers. `image-default-formats` decodes PNG icons at runtime;
+# `unstable-winit-030` gives access to winit's file-drop events for drag and drop.
+[dependencies.slint]
+version = "1.19"
+default-features = false
+features = [
+    "std",
+    "compat-1-2",
+    "backend-winit",
+    "renderer-software",
+    "accessibility",
+    "image-default-formats",
+    "unstable-winit-030",
+]
+
+[build-dependencies]
+slint-build = "1.19"
+
+
+# Dependencies are optimised in debug builds too: unoptimised image decoding and SVG parsing
+# made `cargo run` builds slow to show the list (our own code stays quick to compile).
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
