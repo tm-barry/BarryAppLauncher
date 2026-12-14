@@ -17,3 +17,6 @@ dist/
 # Ignore other caches and logs
 *.log
 *.tmp
+
+# Rust host build output
+target/

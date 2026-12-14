@@ -1,0 +1,20 @@
+[Desktop Entry]
+Name=shadPS4 Qt Launcher
+Exec=/home/user/Applications/shadps4-qt-launcher.appimage
+Terminal=false
+Type=Application
+Icon=/home/user/Applications/.icons/shadps4-qt-launcher.svg
+Comment=Launcher for shadPS4 emulator
+Categories=Game;Emulator;
+StartupWMClass=shadPS4QtLauncher;
+X-AppImage-Version=2026-12-12-588d2e3
+X-AppImage-BAL=true
+X-AppImage-BAL-UpdateType=json
+X-AppImage-BAL-UpdateUrl=https://api.github.com/repos/shadps4-emu/shadps4-qtlauncher/releases
+X-AppImage-BAL-UpdateDownloadField=assets[*].browser_download_url
+X-AppImage-BAL-UpdateDownloadPattern=shadPS4QtLauncher-linux.*\\.zip
+X-AppImage-BAL-UpdateDateField=published_at
+X-AppImage-BAL-UpdateVersionField=name
+X-AppImage-BAL-UpdateVersionPattern=shadPS4QtLauncher-(.*)
+X-AppImage-BAL-UpdateCurrentVersion=2026-12-12-588d2e3
+X-AppImage-BAL-UpdateCurrentDate=2026-12-12T13:45:20Z

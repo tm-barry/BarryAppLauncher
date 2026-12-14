@@ -1,0 +1,418 @@
+import { AboutSlint, Button, Palette, LineEdit, ScrollView } from "std-widgets.slint";
+import { AppState, AppRow, AppDetails, ReleaseItem, FilterItem, HeaderItem, Page, Icons } from "state.slint";
+import { ModalOverlay, MessageDialog, Icon, ProgressBar } from "widgets.slint";
+import { AppListPage } from "app_list.slint";
+import { AppInfoPage } from "app_info.slint";
+import { PreferencesDialog } from "preferences.slint";
+
+export { AppState, AppRow, AppDetails, ReleaseItem, FilterItem, HeaderItem, Page }
+
+component AboutDialog inherits ModalOverlay {
+    callback closed();
+
+    card-width: 380px;
+
+    Image {
+        source: @image-url("../assets/icons/barryapplauncher.svg");
+        height: 128px;
+        image-fit: contain;
+    }
+
+    Text {
+        text: "BarryAppLauncher";
+        font-size: 24px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        color: Palette.foreground;
+    }
+
+    Text {
+        text: AppState.app-version;
+        font-size: 16px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        color: Palette.foreground;
+        opacity: 0.6;
+    }
+
+    Text {
+        text: "BarryAppLauncher is a lightweight app that seamlessly integrates AppImages into your desktop menu and lets you update them in-place.";
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        color: Palette.foreground;
+    }
+
+    // Required attribution under the Slint royalty-free license.
+    AboutSlint {
+        height: 90px;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+
+        Button {
+            text: "OK";
+            primary: true;
+            clicked => { root.closed(); }
+        }
+    }
+}
+
+component DialogTitle inherits Text {
+    font-size: 16px;
+    font-weight: 700;
+    color: Palette.foreground;
+}
+
+component UnregisterDialog inherits ModalOverlay {
+    callback answered(choice: string);
+
+    card-width: 380px;
+
+    DialogTitle { text: "Unregister"; }
+
+    Text {
+        text: "Would you like the AppImage file deleted also?";
+        wrap: word-wrap;
+        color: Palette.foreground;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+
+        Button {
+            text: "Yes";
+            clicked => { root.answered("yes"); }
+        }
+
+        Button {
+            text: "No";
+            clicked => { root.answered("no"); }
+        }
+
+        Button {
+            text: "Cancel";
+            primary: true;
+            clicked => { root.answered("cancel"); }
+        }
+    }
+}
+
+component UnsavedChangesDialog inherits ModalOverlay {
+    card-width: 440px;
+
+    DialogTitle { text: "Unsaved Update Settings"; }
+
+    Text {
+        text: "You have unsaved update settings. Would you like to save them before leaving this AppImage?";
+        wrap: word-wrap;
+        color: Palette.foreground;
+    }
+
+    if AppState.unsaved-saving: Text {
+        text: "Applying update settings...";
+        wrap: word-wrap;
+        opacity: 0.75;
+        color: Palette.foreground;
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+
+        Button {
+            text: "Stay";
+            clicked => { AppState.unsaved-choice("stay"); }
+        }
+
+        Button {
+            text: "Discard";
+            enabled: !AppState.unsaved-saving;
+            clicked => { AppState.unsaved-choice("discard"); }
+        }
+
+        Button {
+            text: "Save";
+            primary: true;
+            enabled: !AppState.unsaved-saving;
+            clicked => { AppState.unsaved-choice("save"); }
+        }
+    }
+}
+
+component PresetGroup inherits Rectangle {
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Palette.border;
+    background: Palette.alternate-background.brighter(0.25);
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 5px;
+
+        @children
+    }
+}
+
+component ApplyPresetDialog inherits ModalOverlay {
+    card-width: 480px;
+
+    DialogTitle { text: "Apply Preset"; }
+
+    PresetGroup {
+        Text {
+            text: "Template URL";
+            font-size: 14px;
+            font-weight: 700;
+            color: Palette.foreground;
+        }
+
+        TextInput {
+            text: AppState.preset-template;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            color: Palette.foreground;
+        }
+    }
+
+    if AppState.preset-placeholders.length > 0: PresetGroup {
+        for name[index] in AppState.preset-placeholders: VerticalLayout {
+            spacing: 5px;
+
+            Text {
+                text: "Value for {" + name + "}";
+                font-size: 14px;
+                font-weight: 700;
+                color: Palette.foreground;
+            }
+
+            LineEdit {
+                placeholder-text: "Enter a value...";
+                edited(text) => { AppState.preset-value-edited(index, text); }
+            }
+        }
+    }
+
+    PresetGroup {
+        Text {
+            text: "Preview URL";
+            font-size: 14px;
+            font-weight: 700;
+            color: Palette.foreground;
+        }
+
+        TextInput {
+            text: AppState.preset-preview;
+            read-only: true;
+            single-line: false;
+            wrap: word-wrap;
+            color: AppState.preset-valid ? Palette.foreground : red;
+        }
+    }
+
+    HorizontalLayout {
+        alignment: end;
+        spacing: 12px;
+
+        Button {
+            text: "Cancel";
+            clicked => { AppState.close-preset(); }
+        }
+
+        Button {
+            text: "Apply";
+            primary: true;
+            enabled: AppState.preset-valid;
+            clicked => { AppState.apply-preset(); }
+        }
+    }
+}
+
+// "‹ App List" bar shown above the AppInfo page.
+component BackBar inherits Rectangle {
+    callback back();
+
+    height: 30px;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-top: 3px;
+        padding-bottom: 1px;
+        alignment: start;
+
+        // The layout sizes the hover background to the icon and text plus padding.
+        Rectangle {
+            border-radius: 4px;
+            background: touch.has-hover ? Palette.foreground.transparentize(0.9) : transparent;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 12px;
+                spacing: 10px;
+
+                Icon {
+                    icon: Icons.angle-left;
+                    size: 18px;
+                }
+
+                Text {
+                    text: "App List";
+                    vertical-alignment: center;
+                    color: Palette.foreground;
+                }
+            }
+
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.back(); }
+            }
+
+            if touch.has-hover: Tooltip {
+                text: @markdown("Back to App List");
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "AppImage Manager";
+    icon: @image-url("../assets/icons/barryapplauncher.svg");
+    preferred-width: 540px;
+    preferred-height: 715px;
+    min-width: 480px;
+    min-height: 480px;
+    background: Palette.background;
+
+    property <bool> show-about: false;
+    property <bool> show-unregister: false;
+
+    // Theme: drive the std-widgets palette from AppState.theme (as BarrySteamCleaner does).
+    property <int> theme: AppState.theme;
+    changed theme => { root.apply-theme(); }
+    init => { root.apply-theme(); }
+
+    function apply-theme() {
+        Palette.color-scheme = AppState.theme == 1 ? ColorScheme.light
+            : AppState.theme == 2 ? ColorScheme.dark
+            : ColorScheme.unknown;
+    }
+
+    MenuBar {
+        Menu {
+            title: "File";
+
+            MenuItem {
+                title: "Open AppImage...";
+                enabled: !AppState.loading-app && !AppState.updating;
+                activated => { AppState.open-file-dialog(); }
+            }
+
+            MenuSeparator { }
+
+            MenuItem {
+                title: "Preferences";
+                enabled: !AppState.updating;
+                activated => { AppState.open-preferences(); }
+            }
+
+            MenuSeparator { }
+
+            MenuItem {
+                title: "Quit";
+                activated => { AppState.quit(); }
+            }
+        }
+
+        Menu {
+            title: "View";
+
+            Menu {
+                title: "Theme";
+
+                for option[index] in ["System", "Light", "Dark"]: MenuItem {
+                    title: option;
+                    checkable: true;
+                    checked: AppState.theme == index;
+                    activated => { AppState.set-theme(index); }
+                }
+            }
+        }
+
+        Menu {
+            title: "Help";
+
+            MenuItem {
+                title: "About";
+                activated => { root.show-about = true; }
+            }
+        }
+    }
+
+    VerticalLayout {
+        // Divider under the menu bar
+        Rectangle {
+            height: 1px;
+            background: Palette.border;
+        }
+
+        if AppState.page == Page.app-info: BackBar {
+            back => { AppState.back-to-list(); }
+        }
+
+        // Content column, capped at 650px wide (plus margins) and centred.
+        Rectangle {
+            vertical-stretch: 1;
+
+            Rectangle {
+                width: min(parent.width, 670px);
+                x: (parent.width - self.width) / 2;
+
+                if AppState.page == Page.app-list: AppListPage { }
+                if AppState.page == Page.app-info: AppInfoPage {
+                    request-unregister => { root.show-unregister = true; }
+                }
+            }
+        }
+
+        // Busy bar
+        Rectangle {
+            height: 6px;
+
+            if AppState.loading-app || AppState.loading-list || AppState.updating: ProgressBar {
+                indeterminate: true;
+            }
+        }
+    }
+
+    if root.show-unregister: UnregisterDialog {
+        answered(choice) => {
+            root.show-unregister = false;
+            if choice == "yes" {
+                AppState.unregister(true);
+            } else if choice == "no" {
+                AppState.unregister(false);
+            }
+        }
+    }
+
+    if AppState.prefs-open: PreferencesDialog { }
+
+    if AppState.unsaved-open: UnsavedChangesDialog { }
+
+    if AppState.preset-open: ApplyPresetDialog { }
+
+    if root.show-about: AboutDialog {
+        closed => { root.show-about = false; }
+    }
+
+    if AppState.message-text != "": MessageDialog {
+        title: AppState.message-title;
+        text: AppState.message-text;
+        closed => {
+            AppState.message-text = "";
+            AppState.message-title = "";
+        }
+    }
+}

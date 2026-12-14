@@ -1,0 +1,203 @@
+// Shared state between Rust and the UI (formerly the QML `AppImageManager` singleton).
+
+export struct ReleaseItem {
+    version: string,
+    is-new: bool,
+    selected: bool,
+}
+
+// One row of the app list.
+export struct AppRow {
+    path: string,
+    name: string,
+    // The selected release's version while one is chosen, otherwise the installed version.
+    version: string,
+    version-bold: bool,
+    comment: string,
+    icon: image,
+    // The same icon decoded for the compact view's size
+    icon-compact: image,
+    has-icon: bool,
+    // Section header shown above this row ("Updates Available" / "Registered"), or "".
+    section: string,
+    has-new-release: bool,
+    releases: [ReleaseItem],
+    has-selected: bool,
+    // Update progress (shown while updating, for rows with a selected release)
+    progress: float,
+    progress-indeterminate: bool,
+    progress-text: string,
+}
+
+export struct HeaderItem {
+    website: string,
+    header: string,
+    value: string,
+}
+
+export struct FilterItem {
+    field: string,
+    pattern: string,
+}
+
+// The AppImage shown on the AppInfo page.
+export struct AppDetails {
+    path: string,
+    name: string,
+    version: string,
+    comment: string,
+    icon: image,
+    has-icon: bool,
+    executable: bool,
+    // 0 = not integrated, 1 = by this app, 2 = by another application
+    integration: int,
+    kind: int,
+    checksum: string,
+    desktop-path: string,
+    categories: string,
+    // Update settings (editable; `dirty` = not saved yet)
+    update-type: string,
+    url: string,
+    download-field: string,
+    download-pattern: string,
+    version-field: string,
+    version-pattern: string,
+    date-field: string,
+    dirty: bool,
+    // From "Check for Update"
+    releases: [ReleaseItem],
+    has-new-release: bool,
+}
+
+export enum Page { app-list, app-info }
+
+export global AppState {
+    in property <Page> page: Page.app-list;
+
+    // App list
+    in property <[AppRow]> apps;
+    in property <bool> has-any-new-release;
+    in property <bool> compact;
+
+    // AppInfo
+    in property <AppDetails> app;
+    // Update progress of the current AppImage (kept apart from `app` so a progress tick
+    // doesn't refresh the whole page)
+    in property <float> app-progress;
+    in property <bool> app-progress-indeterminate;
+    in property <string> app-progress-text;
+    in property <[FilterItem]> filters;
+    // Bumped whenever the editable fields are reloaded, so text boxes take the new values.
+    in property <int> app-generation;
+    in property <[string]> presets;
+
+    // "Unsaved Update Settings" dialog
+    in property <bool> unsaved-open;
+    in property <bool> unsaved-saving;
+
+    // Scroll positions of the AppInfo page and Preferences (reset when they open)
+    in-out property <length> info-scroll;
+    in-out property <length> prefs-scroll;
+
+    // Colour scheme: 0 system, 1 light, 2 dark
+    in property <int> theme: 0;
+    callback set-theme(index: int);
+
+    // Preferences (saved values; the terminal and editor show the detected ones when unset)
+    in property <bool> prefs-open;
+    in property <string> pref-location;
+    in property <int> pref-file-operation; // 0 = move, 1 = copy
+    in property <string> pref-terminal;
+    in property <string> pref-text-editor;
+    in property <bool> pref-keep-backup;
+    in property <int> pref-concurrency;
+    // Update headers being edited (saved with "save-headers")
+    in property <[HeaderItem]> pref-headers;
+    in property <int> prefs-generation;
+
+    // "Apply Preset" dialog
+    in property <bool> preset-open;
+    in property <string> preset-template;
+    in property <[string]> preset-placeholders;
+    in property <string> preset-preview;
+    in property <bool> preset-valid;
+
+    // Busy flags
+    in property <bool> loading-list;
+    in property <bool> loading-app;
+    in property <bool> updating;
+
+    // Message dialog ("Error" / "Warning"); empty text = closed.
+    in-out property <string> message-title;
+    in-out property <string> message-text;
+
+    // About
+    in property <string> app-version;
+
+    callback reload-list();
+    callback check-all-updates();
+    callback update-all();
+    callback toggle-compact();
+    callback open-app(path: string);
+    callback select-release(path: string, index: int);
+    callback open-file-dialog();
+    callback back-to-list();
+    callback quit();
+
+    // AppInfo
+    callback launch(terminal: bool);
+    callback check-for-update();
+    callback update-latest();
+    callback update-to(index: int);
+    callback register();
+    callback unregister(delete: bool);
+    callback unlock();
+    callback open-folder(path: string);
+    callback edit-desktop-file();
+    callback refresh-desktop-file();
+    callback set-update-type(kind: string);
+    callback set-update-field(field: string, value: string);
+    callback add-filter();
+    callback remove-filter(index: int);
+    callback set-filter(index: int, field: string, pattern: string);
+    callback save-update-settings();
+    callback unsaved-choice(choice: string); // "stay", "discard" or "save"
+    callback open-preset(index: int);
+    callback preset-value-edited(index: int, value: string);
+    callback apply-preset();
+    callback close-preset();
+
+    // Preferences
+    callback open-preferences();
+    callback close-preferences();
+    callback choose-location();
+    callback set-file-operation(index: int);
+    callback save-terminal(value: string);
+    callback save-text-editor(value: string);
+    callback set-keep-backup(value: bool);
+    callback set-concurrency(value: int);
+    callback add-header();
+    callback remove-header(index: int);
+    callback edit-header(index: int, website: string, header: string, value: string);
+    callback save-headers();
+    callback register-self();
+}
+
+// FontAwesome 6 Solid code points.
+export global Icons {
+    out property <string> window-maximize: "\u{f2d0}";
+    out property <string> rotate: "\u{f021}";
+    out property <string> circle-up: "\u{f35b}";
+    out property <string> check: "\u{f00c}";
+    out property <string> angle-left: "\u{f104}";
+    out property <string> cube: "\u{f1b2}";
+    out property <string> lock: "\u{f023}";
+    out property <string> copy: "\u{f0c5}";
+    out property <string> folder-open: "\u{f07c}";
+    out property <string> pen-to-square: "\u{f044}";
+    out property <string> rectangle-list: "\u{f022}";
+    out property <string> floppy-disk: "\u{f0c7}";
+    out property <string> eye: "\u{f06e}";
+    out property <string> eye-slash: "\u{f070}";
+    out property <string> trash: "\u{f1f8}";
+}
